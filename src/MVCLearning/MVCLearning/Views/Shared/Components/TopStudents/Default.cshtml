@@ -1,0 +1,9 @@
+﻿@model IEnumerable<MVCLearning.Models.Student>
+
+<div class="top-students-sidebar">
+    <h4>Top 3 Recent Students</h4>
+    @foreach (var student in Model)
+    {
+        <student-card student="@student"></student-card>
+    }
+</div>
