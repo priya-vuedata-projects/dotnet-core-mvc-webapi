@@ -1,100 +1,177 @@
-﻿using MVCLearning.Models;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using MVCLearning.Data;
+using MVCLearning.Filters;
+using MVCLearning.Models;
 
 namespace MVCLearning.Controllers
 {
-    
+    [LogActionFilter]
+    [AddAppHeaderFilter]
+    [CustomExceptionFilter]
+    [Route("Students")]
     public class StudentsController : Controller
     {
-        // Simulate in-memory data
-        private static List<Student> _students = new List<Student>
+        private readonly ApplicationDbContext _context;
+        private readonly IMemoryCache _cache;
+
+        public StudentsController(ApplicationDbContext context, IMemoryCache cache)
         {
-            new Student { Id = 1, Name = "Priya", Age = 22, Email = "priya@example.com", EnrollmentDate = DateTime.Now.AddMonths(-3) },
-            new Student { Id = 2, Name = "Arjun", Age = 24, Email = "arjun@example.com", EnrollmentDate = DateTime.Now.AddMonths(-1) }
-        };
+            _context = context;
+            _cache = cache;
+        }
 
         // GET: /Students
         [Route("List")]
-        public IActionResult Index()
+        public async Task<IActionResult> Index()
         {
-            return View(_students);
+            var lastViewed = HttpContext.Session.GetString("LastViewedStudent");
+            ViewBag.LastViewedStudent = lastViewed;
+
+            //var students = await _context.Students.ToListAsync();
+
+            const string cacheKey = "StudentList";
+            List<Student>? students;
+
+            if (!_cache.TryGetValue(cacheKey, out students))
+            {
+                students = await _context.Students.ToListAsync();
+
+                var cacheOptions = new MemoryCacheEntryOptions()
+                    .SetSlidingExpiration(TimeSpan.FromMinutes(2));
+
+                _cache.Set(cacheKey, students, cacheOptions);
+                ViewBag.CacheStatus = "Loaded from Database";
+            }
+            else
+            {
+                ViewBag.CacheStatus = "Loaded from Cache";
+            }
+
+            return View(students);
         }
 
         // GET: /Students/Details/1
         [Route("Details/njkgh4124hg5h4g5451889{id}njsdksdk454")]
-        public IActionResult Details(int id)
+        public async Task<IActionResult> Details(int? id)
         {
-            var student = _students.FirstOrDefault(s => s.Id == id);
+            if (id == null) return NotFound();
+
+            var student = await _context.Students.FirstOrDefaultAsync(m => m.Id == id);
             if (student == null) return NotFound();
+
+            HttpContext.Session.SetString("LastViewedStudent", student.Name);
+
             return View(student);
         }
 
         // GET: /Students/Create
+        [Route("Create")]
         public IActionResult Create()
         {
             return View();
         }
 
         // POST: /Students/Create
+        [Route("Create")]
         [HttpPost]
-        public IActionResult Create(Student student)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(Student student)
         {
             if (ModelState.IsValid)
             {
-                student.Id = _students.Max(s => s.Id) + 1;
-                _students.Add(student);
-                TempData["Success"] = "Student created successfully!";
-                return RedirectToAction("Index");
+                _context.Add(student);
+                await _context.SaveChangesAsync();
+
+                _cache.Remove("StudentList");
+
+                return RedirectToAction(nameof(Index));
             }
             return View(student);
         }
 
         // GET: /Students/Edit/1
-        public IActionResult Edit(int id)
+        [HttpGet]
+        [Route("Edit/njkgh4124hg5h4g5451889{id}njsdksdk454")]
+        public async Task<IActionResult> Edit(int? id)
         {
-            var student = _students.FirstOrDefault(s => s.Id == id);
+            if (id == null) return NotFound();
+
+            var student = await _context.Students.FindAsync(id);
             if (student == null) return NotFound();
+
             return View(student);
         }
 
         // POST: /Students/Edit/1
+        
         [HttpPost]
-        public IActionResult Edit(Student student)
+        [Route("Edit/njkgh4124hg5h4g5451889{id}njsdksdk454")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, Student student)
         {
+            if (id != student.Id) return NotFound();
+
             if (ModelState.IsValid)
             {
-                var existing = _students.FirstOrDefault(s => s.Id == student.Id);
-                if (existing != null)
-                {
-                    existing.Name = student.Name;
-                    existing.Age = student.Age;
-                    existing.Email = student.Email;
-                    existing.EnrollmentDate = student.EnrollmentDate;
-                }
-                TempData["Success"] = "Student updated successfully!";
-                return RedirectToAction("Index");
+                _context.Update(student);
+                await _context.SaveChangesAsync();
+
+                _cache.Remove("StudentList");
+
+                return RedirectToAction(nameof(Index));
             }
             return View(student);
         }
 
         // GET: /Students/Delete/1
-        public IActionResult Delete(int id)
+        [Route("Delete/njkgh4124hg5h4g5451889{id}njsdksdk454")]
+        [CustomAuthorizationFilter]
+        public async Task<IActionResult> Delete(int? id)
         {
-            var student = _students.FirstOrDefault(s => s.Id == id);
+            if (id == null) return NotFound();
+
+            var student = await _context.Students.FirstOrDefaultAsync(m => m.Id == id);
             if (student == null) return NotFound();
+
             return View(student);
         }
 
         // POST: /Students/Delete/1
         [HttpPost, ActionName("Delete")]
-        public IActionResult DeleteConfirmed(int id)
+        [Route("Delete/njkgh4124hg5h4g5451889{id}njsdksdk454")]
+        [ValidateAntiForgeryToken]
+        [CustomAuthorizationFilter]
+        public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var student = _students.FirstOrDefault(s => s.Id == id);
+            var student = await _context.Students.FindAsync(id);
             if (student != null)
-                _students.Remove(student);
+            {
+                _context.Students.Remove(student);
+                await _context.SaveChangesAsync();
 
-            TempData["Success"] = "Student deleted successfully!";
-            return RedirectToAction("Index");
+                _cache.Remove("StudentList");
+            }
+            return RedirectToAction(nameof(Index));
         }
+
+        [Route("GenerateError")]
+        public IActionResult GenerateError()
+        {
+            throw new Exception("Test exception to check CustomExceptionFilter!");
+        }
+
+        [HttpGet]
+        [Route("FilterStudents")]
+        public async Task<IActionResult> FilterStudents(string searchTerm)
+        {
+            var students = await _context.Students
+                .Where(s => string.IsNullOrEmpty(searchTerm) || s.Name.Contains(searchTerm))
+                .ToListAsync();
+
+            return PartialView("_StudentTable", students);
+        }
+
     }
 }

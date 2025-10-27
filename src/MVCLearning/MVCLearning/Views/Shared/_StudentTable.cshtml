@@ -1,0 +1,40 @@
+﻿@model IEnumerable<MVCLearning.Models.Student>
+
+<table class="table table-bordered mt-3">
+    <thead class="table-light">
+        <tr>
+            <th>Name</th>
+            <th>Age</th>
+            <th>Email</th>
+            <th>Enrollment Date</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (Model != null && Model.Any())
+        {
+            @foreach (var s in Model)
+            {
+                <tr>
+                    <td>@s.Name</td>
+                    <td>@s.Age</td>
+                    <td>@s.Email</td>
+                    <td>@s.EnrollmentDate.ToShortDateString()</td>
+                    <td>
+                        <a asp-action="Details" asp-route-id="@s.Id">View</a> |
+                        <a asp-action="Edit" asp-route-id="@s.Id">Edit</a> |
+                        <a asp-action="Delete" asp-route-id="@s.Id">Delete</a>
+                    </td>
+                </tr>
+            }
+        }
+        else
+        {
+            <tr>
+                <td colspan="5" class="text-center text-danger">
+                    No matching students found.
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
